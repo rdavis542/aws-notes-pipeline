@@ -29,8 +29,8 @@ jobs:
     with:
       aws_region: us-east-1
       plan_only: ${{ github.event.inputs.plan_only == 'true' }}
-      # admin_token has no default (see terraform/variables.tf) since it
-      # grants edit access to every note — must come from a repo secret,
-      # never committed to terraform.tfvars.
-      tf_vars: '{"admin_token": "${{ secrets.ADMIN_TOKEN }}"}'
+    # admin_token has no default (see terraform/variables.tf) since it grants
+    # edit access to every note. secrets: inherit forwards this repo's
+    # ADMIN_TOKEN secret to the shared workflow, which sets TF_VAR_admin_token
+    # directly (the secrets context can't be referenced inside `with:`).
     secrets: inherit

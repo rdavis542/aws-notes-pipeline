@@ -135,4 +135,4 @@ GitHub Actions workflows are provided:
 - **tf-destroy.yml** — Manual destroy with confirmation
 - **tfsec.yml** — Security scanning with tfsec
 
-`discord_public_key` has a default so CI doesn't need it, but `admin_token` is sensitive and intentionally has no default — set it as the `ADMIN_TOKEN` repository secret; `tf-create.yml` passes it through to Terraform via `tf_vars`.
+`discord_public_key` has a default so CI doesn't need it, but `admin_token` is sensitive and intentionally has no default — set it as the `ADMIN_TOKEN` repository secret. `secrets: inherit` forwards it to the shared `aws-github-workflows` workflow, which sets `TF_VAR_admin_token` directly.
