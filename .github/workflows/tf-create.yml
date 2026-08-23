@@ -29,4 +29,8 @@ jobs:
     with:
       aws_region: us-east-1
       plan_only: ${{ github.event.inputs.plan_only == 'true' }}
+      # admin_token has no default (see terraform/variables.tf) since it
+      # grants edit access to every note — must come from a repo secret,
+      # never committed to terraform.tfvars.
+      tf_vars: '{"admin_token": "${{ secrets.ADMIN_TOKEN }}"}'
     secrets: inherit
