@@ -105,3 +105,50 @@ resource "aws_iam_role_policy" "transcribe" {
   role   = aws_iam_role.transcribe.id
   policy = data.aws_iam_policy_document.transcribe.json
 }
+
+# --- admin Lambda role ---
+# Lists/reads/edits transcripts and their index; never touches raw images or
+# calls Textract.
+resource "aws_iam_role" "admin" {
+  name               = "${var.project_name}-admin"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+}
+
+resource "aws_iam_role_policy_attachment" "admin_logs" {
+  role       = aws_iam_role.admin.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+data "aws_iam_policy_document" "admin" {
+  statement {
+    sid       = "ReadWriteDeleteTranscripts"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = [local.website_transcripts_arn]
+  }
+
+  statement {
+    # Same rationale as transcribe's ListTranscriptsPrefix: GetObject on a
+    # missing key returns AccessDenied instead of NoSuchKey without this.
+    sid       = "ListTranscriptsPrefix"
+    actions   = ["s3:ListBucket"]
+    resources = [local.website_bucket_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${var.transcripts_prefix}*"]
+    }
+  }
+
+  statement {
+    sid       = "InvalidateWebsiteDistribution"
+    actions   = ["cloudfront:CreateInvalidation"]
+    resources = [local.website_cloudfront_distribution_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "admin" {
+  name   = "${var.project_name}-admin"
+  role   = aws_iam_role.admin.id
+  policy = data.aws_iam_policy_document.admin.json
+}

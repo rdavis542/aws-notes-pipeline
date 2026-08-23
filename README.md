@@ -25,12 +25,20 @@ Terraform infrastructure for transcribing photos of handwritten notes into text 
                                                        │
                                                        ▼
                                       [aws-static-site's S3 + CloudFront]
+                                                       ▲
+                                                       │ GET/PUT /admin/notes...
+                                                       │ (Bearer token)
+                                        [Lambda: admin] ◀── transcripts/admin.html
+                                       edits a note's subject and/or text,
+                                       re-files it if the subject changed,
+                                       updates index.json, invalidates
 ```
 
 - **S3 (raw-images)** — private bucket this project owns; landing zone for phone photos, objects expire after `raw_image_retention_days`.
 - **Lambda (discord-interaction)** — verifies Discord's Ed25519 request signature with `tweetnacl`, acknowledges `/note` immediately with a deferred response, then re-invokes itself asynchronously to download the attachment from Discord's CDN, write it to S3, and edit the original message via Discord's webhook API once done.
 - **Lambda (transcribe)** — calls Amazon Textract's `DetectDocumentText` (which classifies each line `PRINTED` or `HANDWRITING`), joins the `LINE` blocks in reading order. If one of the first few lines reads `Subject: <text>` (write it by hand on the page), that becomes the note's subject and is stripped from the body; otherwise the note falls under `General`. Writes the transcript to `transcripts/<subject-slug>/<timestamp>.txt` and appends an entry to `transcripts/index.json`.
-- **Website bucket + CloudFront** — not managed here. This project reads the bucket name and distribution ID from [`aws-static-site`](../aws-static-site)'s Terraform state via `terraform_remote_state`, so it never hardcodes them. This project does deploy one static asset into it directly: `transcripts/index.html` (source in `web/`), a client-side renderer over `index.json` grouped by subject and sorted by date.
+- **Website bucket + CloudFront** — not managed here. This project reads the bucket name and distribution ID from [`aws-static-site`](../aws-static-site)'s Terraform state via `terraform_remote_state`, so it never hardcodes them. This project deploys two static assets into it directly: `transcripts/index.html`, a client-side renderer over `index.json` grouped by subject and sorted by date; and `transcripts/admin.html`, a password-protected page for editing a note's subject and/or text after the fact.
+- **Lambda (admin)** — a small authenticated API (`GET /admin/notes`, `GET /admin/notes/{key}`, `PUT /admin/notes/{key}`) behind the same API Gateway used for Discord. Every request requires `Authorization: Bearer <admin_token>`, checked with a timing-safe comparison. Editing a note's text overwrites its `.txt` object in place; editing its subject moves the object to the new `transcripts/<subject>/` folder, deletes the old one, and updates the matching entry in `index.json` — then invalidates whatever paths changed. Never calls Textract, so edits cost nothing beyond the S3/CloudFront calls already used elsewhere.
 
 ## Prerequisites
 
@@ -62,17 +70,26 @@ Terraform infrastructure for transcribing photos of handwritten notes into text 
 
 5. After `terraform apply` (below), set the Application's **Interactions Endpoint URL** to the `interactions_endpoint_url` output. Discord sends a `PING` immediately to verify it — the Lambda must be deployed first.
 
+## One-time admin setup
+
+The admin page (`transcripts/admin.html`) lets you edit a note's subject and/or text after the fact. It's protected by a single shared bearer token, not a full auth system — reasonable for a single-user personal project, not something to reuse for anything more sensitive.
+
+1. Generate a token: `openssl rand -hex 32`.
+2. Set it as `admin_token` (a `.tfvars` file, `-var`, or a CI secret — same pattern as `discord_public_key`). It has no default; `terraform plan`/`apply` will prompt for it if you don't supply one.
+3. After `apply`, open the `admin_page_url` output in a browser, paste the token in once — it's remembered in that browser's `localStorage` from then on.
+
 ## Usage
 
 ```bash
 # Install Lambda dependencies so they're included in the deployment zips
 (cd src/discord-interaction && npm install --omit=dev)
 (cd src/transcribe && npm install --omit=dev)
+(cd src/admin && npm install --omit=dev)
 
 cd terraform
 terraform init
-terraform plan -var="discord_public_key=<your-discord-public-key>"
-terraform apply -var="discord_public_key=<your-discord-public-key>"
+terraform plan -var="discord_public_key=<your-discord-public-key>" -var="admin_token=<your-admin-token>"
+terraform apply -var="discord_public_key=<your-discord-public-key>" -var="admin_token=<your-admin-token>"
 ```
 
 ## Variables
@@ -82,9 +99,11 @@ terraform apply -var="discord_public_key=<your-discord-public-key>"
 | `region` | AWS region | `string` | `us-east-1` |
 | `project_name` | Name prefix used for resource naming | `string` | `notes-pipeline` |
 | `discord_public_key` | Discord Application's Public Key, for signature verification | `string` | *required* |
+| `admin_token` | Bearer token required by the admin (edit) API | `string` | *required* |
+| `admin_allowed_origin` | Origin allowed to call the admin API (CORS) | `string` | `https://rdconsult.ing` |
 | `raw_image_retention_days` | Days to retain raw photos before S3 expires them | `number` | `30` |
 | `transcripts_prefix` | Key prefix in the website bucket for transcript files | `string` | `transcripts/` |
-| `lambda_runtime` | Node.js runtime for both Lambdas | `string` | `nodejs20.x` |
+| `lambda_runtime` | Node.js runtime for all Lambdas | `string` | `nodejs20.x` |
 | `website_state_bucket` | S3 bucket holding `aws-static-site`'s Terraform state | `string` | `tf-state-replication-source-350726165848` |
 | `website_state_key` | State file key for `aws-static-site` | `string` | `terraform-aws-static-site.tfstate` |
 | `website_state_region` | Region of the `aws-static-site` state backend | `string` | `us-east-2` |
@@ -97,6 +116,8 @@ terraform apply -var="discord_public_key=<your-discord-public-key>"
 | `raw_images_bucket_name` | S3 bucket that raw phone photos land in |
 | `discord_interaction_function_name` | Lambda function name for the Discord interaction handler |
 | `transcribe_function_name` | Lambda function name for the Textract transcription handler |
+| `admin_function_name` | Lambda function name for the notes admin (list/edit) API |
+| `admin_page_url` | URL of the password-protected page for editing a note's subject/text |
 | `website_bucket_name` | Website bucket (from `aws-static-site` state) transcripts are written into |
 
 ## Known limitations (v1)
@@ -104,6 +125,7 @@ terraform apply -var="discord_public_key=<your-discord-public-key>"
 - **`index.json` is read-modify-write, not transactional**: fine at personal-note volume (one upload in flight at a time); would need a real datastore (DynamoDB) if this ever saw concurrent writers.
 - **Subject detection is a simple regex over Textract's first 3 lines**: reliable for a deliberately-written `Subject: ...` header, not a general classifier.
 - **Textract handwriting accuracy**: works best on clear printed handwriting; cursive is noticeably less reliable. Worth testing against real note pages before relying on it.
+- **Admin auth is a single shared bearer token**, not per-user auth or short-lived sessions. Fine for one person; rotate `admin_token` (re-apply with a new value) if it ever leaks.
 
 ## CI/CD
 

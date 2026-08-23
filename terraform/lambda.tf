@@ -89,3 +89,44 @@ resource "aws_s3_bucket_notification" "raw_images" {
 
   depends_on = [aws_lambda_permission.s3_invoke_transcribe]
 }
+
+data "archive_file" "admin" {
+  type        = "zip"
+  source_dir  = "${path.module}/../src/admin"
+  output_path = "${path.module}/build/admin.zip"
+  excludes    = ["package-lock.json"]
+}
+
+resource "aws_lambda_function" "admin" {
+  function_name = "${var.project_name}-admin"
+  role          = aws_iam_role.admin.arn
+  handler       = "index.handler"
+  runtime       = var.lambda_runtime
+  timeout       = 15
+  memory_size   = 256
+
+  filename         = data.archive_file.admin.output_path
+  source_code_hash = data.archive_file.admin.output_base64sha256
+
+  environment {
+    variables = {
+      WEBSITE_BUCKET             = local.website_bucket_name
+      TRANSCRIPTS_PREFIX         = var.transcripts_prefix
+      CLOUDFRONT_DISTRIBUTION_ID = local.website_cloudfront_distribution_id
+      ADMIN_TOKEN                = var.admin_token
+      ALLOWED_ORIGIN             = var.admin_allowed_origin
+    }
+  }
+
+  tags = {
+    Name = "${var.project_name}-admin"
+  }
+}
+
+resource "aws_lambda_permission" "apigw_invoke_admin" {
+  statement_id  = "AllowAPIGatewayInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.admin.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.discord.execution_arn}/*/*"
+}

@@ -57,3 +57,15 @@ variable "website_state_region" {
   type        = string
   default     = "us-east-2"
 }
+
+variable "admin_token" {
+  description = "Bearer token required by the admin API (list/edit notes). A secret you generate once, e.g. `openssl rand -hex 32` — anyone with it can edit any note, so it has no default and must be supplied via a .tfvars file or CI secret."
+  type        = string
+  sensitive   = true
+}
+
+variable "admin_allowed_origin" {
+  description = "Origin allowed to call the admin API via CORS (the admin page's own origin)"
+  type        = string
+  default     = "https://rdconsult.ing"
+}
