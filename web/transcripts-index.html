@@ -1,133 +1,304 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Notes</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #ffffff;
-      --fg: #1a1a1a;
-      --muted: #666666;
-      --border: #e2e2e2;
-      --link: #2563eb;
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Notes Index</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #edeee9;
+    --paper-raised: #f5f5f1;
+    --ink: #22262b;
+    --ink-soft: #5b6169;
+    --ink-faint: #8a9098;
+    --rule: #d7d9d2;
+    --rule-strong: #c3c6bd;
+    --accent: #3a5a78;
+    --accent-soft: #dbe6ee;
+    --accent-ink: #2b4459;
+    --focus: #3a5a78;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #16181b;
+      --paper-raised: #1c1f23;
+      --ink: #e9e7e0;
+      --ink-soft: #a3a9ae;
+      --ink-faint: #6b7178;
+      --rule: #2b2e32;
+      --rule-strong: #383c41;
+      --accent: #8db0cc;
+      --accent-soft: #253540;
+      --accent-ink: #a9c5da;
+      --focus: #8db0cc;
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #121212;
-        --fg: #ececec;
-        --muted: #9a9a9a;
-        --border: #2a2a2a;
-        --link: #7aa2ff;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 2.5rem 1.5rem 4rem;
-      background: var(--bg);
-      color: var(--fg);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    main { max-width: 720px; margin: 0 auto; }
-    h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
-    .subtitle { color: var(--muted); margin-bottom: 2.5rem; font-size: 0.9rem; }
-    .subject {
-      margin-bottom: 2rem;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-    }
-    .subject h2 {
-      margin: 0;
-      padding: 0.85rem 1.1rem;
-      font-size: 1.05rem;
-      background: color-mix(in srgb, var(--fg) 4%, transparent);
-      border-bottom: 1px solid var(--border);
-    }
-    .subject h2 .count { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
-    ul { list-style: none; margin: 0; padding: 0; }
-    li {
-      display: flex;
-      justify-content: space-between;
-      gap: 1rem;
-      padding: 0.65rem 1.1rem;
-      border-bottom: 1px solid var(--border);
-    }
-    li:last-child { border-bottom: none; }
-    li a { color: var(--link); text-decoration: none; }
-    li a:hover { text-decoration: underline; }
-    time { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
-    .empty, .error { color: var(--muted); padding: 2rem 0; text-align: center; }
-  </style>
+  }
+  :root[data-theme="dark"] {
+    --paper: #16181b;
+    --paper-raised: #1c1f23;
+    --ink: #e9e7e0;
+    --ink-soft: #a3a9ae;
+    --ink-faint: #6b7178;
+    --rule: #2b2e32;
+    --rule-strong: #383c41;
+    --accent: #8db0cc;
+    --accent-soft: #253540;
+    --accent-ink: #a9c5da;
+    --focus: #8db0cc;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
+
+  .wrap {
+    max-width: 640px;
+    margin: 0;
+    padding: 3.5rem 1.5rem 6rem 2.5rem;
+  }
+
+  header {
+    margin-bottom: 3rem;
+    border-bottom: 1px solid var(--rule-strong);
+    padding-bottom: 1.5rem;
+  }
+  .eyebrow {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 0.6rem;
+  }
+  h1 {
+    font-family: "Newsreader", Georgia, serif;
+    font-weight: 500;
+    font-size: 2.1rem;
+    line-height: 1.15;
+    margin: 0 0 0.5rem;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+  .tally {
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .drawer { margin-bottom: 1.1rem; }
+
+  .drawer-label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    padding: 0.3rem 0.2rem 0.65rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    list-style: none;
+  }
+  .drawer-label::-webkit-details-marker { display: none; }
+  .drawer-label:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  .drawer-label .chevron {
+    flex-shrink: 0;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-right: 1.5px solid var(--ink-faint);
+    border-bottom: 1.5px solid var(--ink-faint);
+    transform: rotate(-45deg);
+    transition: transform 0.15s ease;
+    margin-bottom: 0.15rem;
+  }
+  .drawer[open] > .drawer-label .chevron {
+    transform: rotate(45deg);
+    margin-bottom: -0.1rem;
+  }
+  .drawer-label h2 {
+    font-family: "Newsreader", Georgia, serif;
+    font-style: italic;
+    font-weight: 500;
+    font-size: 1.15rem;
+    margin: 0;
+    color: var(--accent-ink);
+  }
+  .drawer-label .n {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    letter-spacing: 0.02em;
+  }
+  .drawer-label::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+    transform: translateY(-2px);
+  }
+
+  .cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    background: var(--paper-raised);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+  }
+  .cards li {
+    border-bottom: 1px solid var(--rule);
+  }
+  .cards li:last-child { border-bottom: none; }
+
+  .card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.7rem 0.9rem;
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+  }
+  .card::before {
+    content: "";
+    width: 3px;
+    align-self: stretch;
+    border-radius: 2px;
+    background: transparent;
+    flex-shrink: 0;
+  }
+  .card:hover::before,
+  .card:focus-visible::before {
+    background: var(--accent);
+  }
+  .card:hover, .card:focus-visible {
+    background: var(--accent-soft);
+  }
+  .card:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
+  .card-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.95rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-time {
+    flex-shrink: 0;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.76rem;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .empty, .error {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--ink-soft);
+    font-family: "Newsreader", Georgia, serif;
+    font-style: italic;
+    font-size: 1.05rem;
+  }
+
+  footer {
+    margin-top: 3rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.7rem;
+    color: var(--ink-faint);
+    letter-spacing: 0.02em;
+  }
+</style>
 </head>
 <body>
-  <main>
-    <h1>Notes</h1>
-    <div class="subtitle" id="subtitle">Loading&hellip;</div>
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">rdconsult.ing / archive</p>
+      <h1>Notes</h1>
+      <p class="tally" id="tally">Loading&hellip;</p>
+    </header>
     <div id="content"></div>
-  </main>
+    <footer>Transcribed by hand, indexed by machine.</footer>
+  </div>
 
   <script>
-    async function render() {
-      const contentEl = document.getElementById('content');
-      const subtitleEl = document.getElementById('subtitle');
+    async function load() {
+      const tallyEl = document.getElementById("tally");
+      const contentEl = document.getElementById("content");
 
       let entries;
       try {
-        const res = await fetch('index.json', { cache: 'no-store' });
-        if (!res.ok) throw new Error('index.json returned ' + res.status);
+        const res = await fetch("index.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("index.json returned " + res.status);
         entries = await res.json();
       } catch (err) {
-        subtitleEl.textContent = '';
+        tallyEl.textContent = "";
         contentEl.innerHTML = '<p class="error">Couldn\'t load notes right now.</p>';
         console.error(err);
         return;
       }
 
+      render(entries, tallyEl, contentEl);
+    }
+
+    function render(entries, tallyEl, contentEl) {
       if (!entries.length) {
-        subtitleEl.textContent = '';
+        tallyEl.textContent = "";
         contentEl.innerHTML = '<p class="empty">No notes yet.</p>';
         return;
       }
 
-      subtitleEl.textContent = entries.length + (entries.length === 1 ? ' note' : ' notes');
+      tallyEl.textContent = entries.length + (entries.length === 1 ? " note" : " notes") + " across " +
+        new Set(entries.map(e => e.subject)).size + " subjects";
 
       const bySubject = new Map();
-      for (const entry of entries) {
-        const list = bySubject.get(entry.subject) || [];
-        list.push(entry);
-        bySubject.set(entry.subject, list);
+      for (const e of entries) {
+        (bySubject.get(e.subject) || bySubject.set(e.subject, []).get(e.subject)).push(e);
       }
-
       const subjects = [...bySubject.keys()].sort((a, b) => a.localeCompare(b));
 
-      contentEl.innerHTML = subjects
-        .map((subject) => {
-          const notes = bySubject.get(subject).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-          const items = notes
-            .map((note) => {
-              const date = new Date(note.timestamp);
-              const label = isNaN(date) ? note.timestamp : date.toLocaleString(undefined, {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              });
-              return `<li><a href="${encodeURI(note.key.replace(/^transcripts\//, ''))}" target="_blank" rel="noopener">${escapeHtml(note.key.split('/').pop())}</a><time>${label}</time></li>`;
-            })
-            .join('');
-          return `<section class="subject"><h2>${escapeHtml(subject)} <span class="count">(${notes.length})</span></h2><ul>${items}</ul></section>`;
-        })
-        .join('');
+      contentEl.innerHTML = subjects.map(subject => {
+        const notes = bySubject.get(subject).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+        const items = notes.map(note => {
+          const d = new Date(note.timestamp);
+          const label = isNaN(d) ? note.timestamp : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+          const name = note.key.split("/").pop();
+          return `<li><a class="card" href="${encodeURI(note.key.replace(/^transcripts\//, ""))}" target="_blank" rel="noopener">
+            <span class="card-title">${escapeHtml(name)}</span>
+            <span class="card-time">${label}</span>
+          </a></li>`;
+        }).join("");
+        return `<details class="drawer" open>
+          <summary class="drawer-label"><span class="chevron"></span><h2>${escapeHtml(subject)}</h2><span class="n">${notes.length}</span></summary>
+          <ul class="cards">${items}</ul>
+        </details>`;
+      }).join("");
     }
 
     function escapeHtml(str) {
-      return str.replace(/[&<>"']/g, (c) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-      })[c]);
+      return str.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
 
-    render();
+    load();
   </script>
 </body>
 </html>
