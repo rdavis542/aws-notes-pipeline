@@ -72,6 +72,22 @@ data "aws_iam_policy_document" "transcribe" {
   }
 
   statement {
+    # GetObject on a key that doesn't exist yet (e.g. index.json before the
+    # first note) returns AccessDenied instead of NoSuchKey without this —
+    # S3 won't confirm or deny an object's existence to a caller that can't
+    # list. Scoped to the transcripts/ prefix only, not the whole bucket.
+    sid       = "ListTranscriptsPrefix"
+    actions   = ["s3:ListBucket"]
+    resources = [local.website_bucket_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${var.transcripts_prefix}*"]
+    }
+  }
+
+  statement {
     sid       = "DetectHandwriting"
     actions   = ["textract:DetectDocumentText"]
     resources = ["*"] # Textract does not support resource-level permissions
