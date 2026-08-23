@@ -17,9 +17,11 @@ Terraform infrastructure for transcribing photos of handwritten notes into text 
                                                        ▼
                                         [Lambda: transcribe]
                                        Textract DetectDocumentText,
-                                       joins LINE blocks, PutObject →
-                                       website bucket's transcripts/ prefix,
-                                       CreateInvalidation on that path
+                                       joins LINE blocks, extracts a
+                                       "Subject: ..." line if present,
+                                       PutObject → transcripts/<subject>/,
+                                       updates transcripts/index.json,
+                                       CreateInvalidation on both paths
                                                        │
                                                        ▼
                                       [aws-static-site's S3 + CloudFront]
@@ -27,8 +29,8 @@ Terraform infrastructure for transcribing photos of handwritten notes into text 
 
 - **S3 (raw-images)** — private bucket this project owns; landing zone for phone photos, objects expire after `raw_image_retention_days`.
 - **Lambda (discord-interaction)** — verifies Discord's Ed25519 request signature with `tweetnacl`, acknowledges `/note` immediately with a deferred response, then re-invokes itself asynchronously to download the attachment from Discord's CDN, write it to S3, and edit the original message via Discord's webhook API once done.
-- **Lambda (transcribe)** — calls Amazon Textract's `DetectDocumentText` (which classifies each line `PRINTED` or `HANDWRITING`), joins the `LINE` blocks in reading order, and writes a `.txt` file.
-- **Website bucket + CloudFront** — not managed here. This project reads the bucket name and distribution ID from [`aws-static-site`](../aws-static-site)'s Terraform state via `terraform_remote_state`, so it never hardcodes them.
+- **Lambda (transcribe)** — calls Amazon Textract's `DetectDocumentText` (which classifies each line `PRINTED` or `HANDWRITING`), joins the `LINE` blocks in reading order. If one of the first few lines reads `Subject: <text>` (write it by hand on the page), that becomes the note's subject and is stripped from the body; otherwise the note falls under `General`. Writes the transcript to `transcripts/<subject-slug>/<timestamp>.txt` and appends an entry to `transcripts/index.json`.
+- **Website bucket + CloudFront** — not managed here. This project reads the bucket name and distribution ID from [`aws-static-site`](../aws-static-site)'s Terraform state via `terraform_remote_state`, so it never hardcodes them. This project does deploy one static asset into it directly: `transcripts/index.html` (source in `web/`), a client-side renderer over `index.json` grouped by subject and sorted by date.
 
 ## Prerequisites
 
@@ -99,7 +101,8 @@ terraform apply -var="discord_public_key=<your-discord-public-key>"
 
 ## Known limitations (v1)
 
-- **No index/manifest**: transcripts are written as standalone `.txt` files with no generated list of past notes. Add a manifest (JSON or DynamoDB) later if the site needs to browse/list them.
+- **`index.json` is read-modify-write, not transactional**: fine at personal-note volume (one upload in flight at a time); would need a real datastore (DynamoDB) if this ever saw concurrent writers.
+- **Subject detection is a simple regex over Textract's first 3 lines**: reliable for a deliberately-written `Subject: ...` header, not a general classifier.
 - **Textract handwriting accuracy**: works best on clear printed handwriting; cursive is noticeably less reliable. Worth testing against real note pages before relying on it.
 
 ## CI/CD

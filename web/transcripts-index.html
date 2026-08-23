@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notes</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --fg: #1a1a1a;
+      --muted: #666666;
+      --border: #e2e2e2;
+      --link: #2563eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121212;
+        --fg: #ececec;
+        --muted: #9a9a9a;
+        --border: #2a2a2a;
+        --link: #7aa2ff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2.5rem 1.5rem 4rem;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+    .subtitle { color: var(--muted); margin-bottom: 2.5rem; font-size: 0.9rem; }
+    .subject {
+      margin-bottom: 2rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .subject h2 {
+      margin: 0;
+      padding: 0.85rem 1.1rem;
+      font-size: 1.05rem;
+      background: color-mix(in srgb, var(--fg) 4%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .subject h2 .count { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.65rem 1.1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    li:last-child { border-bottom: none; }
+    li a { color: var(--link); text-decoration: none; }
+    li a:hover { text-decoration: underline; }
+    time { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+    .empty, .error { color: var(--muted); padding: 2rem 0; text-align: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Notes</h1>
+    <div class="subtitle" id="subtitle">Loading&hellip;</div>
+    <div id="content"></div>
+  </main>
+
+  <script>
+    async function render() {
+      const contentEl = document.getElementById('content');
+      const subtitleEl = document.getElementById('subtitle');
+
+      let entries;
+      try {
+        const res = await fetch('index.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error('index.json returned ' + res.status);
+        entries = await res.json();
+      } catch (err) {
+        subtitleEl.textContent = '';
+        contentEl.innerHTML = '<p class="error">Couldn\'t load notes right now.</p>';
+        console.error(err);
+        return;
+      }
+
+      if (!entries.length) {
+        subtitleEl.textContent = '';
+        contentEl.innerHTML = '<p class="empty">No notes yet.</p>';
+        return;
+      }
+
+      subtitleEl.textContent = entries.length + (entries.length === 1 ? ' note' : ' notes');
+
+      const bySubject = new Map();
+      for (const entry of entries) {
+        const list = bySubject.get(entry.subject) || [];
+        list.push(entry);
+        bySubject.set(entry.subject, list);
+      }
+
+      const subjects = [...bySubject.keys()].sort((a, b) => a.localeCompare(b));
+
+      contentEl.innerHTML = subjects
+        .map((subject) => {
+          const notes = bySubject.get(subject).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+          const items = notes
+            .map((note) => {
+              const date = new Date(note.timestamp);
+              const label = isNaN(date) ? note.timestamp : date.toLocaleString(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              });
+              return `<li><a href="${encodeURI(note.key.replace(/^transcripts\//, ''))}" target="_blank" rel="noopener">${escapeHtml(note.key.split('/').pop())}</a><time>${label}</time></li>`;
+            })
+            .join('');
+          return `<section class="subject"><h2>${escapeHtml(subject)} <span class="count">(${notes.length})</span></h2><ul>${items}</ul></section>`;
+        })
+        .join('');
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      })[c]);
+    }
+
+    render();
+  </script>
+</body>
+</html>

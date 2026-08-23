@@ -66,8 +66,8 @@ data "aws_iam_policy_document" "transcribe" {
   }
 
   statement {
-    sid       = "WriteTranscripts"
-    actions   = ["s3:PutObject"]
+    sid       = "ReadWriteTranscripts"
+    actions   = ["s3:PutObject", "s3:GetObject"]
     resources = [local.website_transcripts_arn]
   }
 
