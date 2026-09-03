@@ -15,7 +15,7 @@ const INDEX_KEY = `${TRANSCRIPTS_PREFIX}index.json`;
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
   'Access-Control-Allow-Headers': 'authorization,content-type',
-  'Access-Control-Allow-Methods': 'GET,PUT,OPTIONS',
+  'Access-Control-Allow-Methods': 'GET,PUT,DELETE,OPTIONS',
 };
 
 export const handler = async (event) => {
@@ -30,6 +30,7 @@ export const handler = async (event) => {
 
   try {
     const key = event.pathParameters?.key ? decodeURIComponent(event.pathParameters.key) : null;
+    const slug = event.pathParameters?.slug ? decodeURIComponent(event.pathParameters.slug) : null;
 
     if (method === 'GET' && !key) {
       return response(200, await readIndex());
@@ -40,6 +41,12 @@ export const handler = async (event) => {
     if (method === 'PUT' && key) {
       const body = JSON.parse(event.body || '{}');
       return response(200, await editNote(key, body));
+    }
+    if (method === 'DELETE' && key) {
+      return response(200, await deleteNote(key));
+    }
+    if (method === 'DELETE' && slug) {
+      return response(200, await deleteSubject(slug));
     }
     return response(404, { error: 'Not found' });
   } catch (err) {
@@ -156,6 +163,48 @@ async function editNote(key, { subject, text }) {
   }
 
   index[idx] = entry;
+  await writeIndexAndInvalidate(index, invalidatePaths, entry.key);
+
+  return { subject: entry.subject, key: entry.key, text: currentBody };
+}
+
+async function deleteNote(key) {
+  const index = await readIndex();
+  const idx = index.findIndex((e) => e.key === key);
+  if (idx === -1) {
+    const err = new Error('Note not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await s3.send(new DeleteObjectCommand({ Bucket: WEBSITE_BUCKET, Key: key }));
+  index.splice(idx, 1);
+
+  const invalidatePaths = new Set([`/${key}`]);
+  await writeIndexAndInvalidate(index, invalidatePaths, key);
+
+  return { deleted: key };
+}
+
+async function deleteSubject(slug) {
+  const index = await readIndex();
+  const matching = index.filter((e) => e.subjectSlug === slug);
+  if (matching.length === 0) {
+    const err = new Error('Subject not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await Promise.all(matching.map((e) => s3.send(new DeleteObjectCommand({ Bucket: WEBSITE_BUCKET, Key: e.key }))));
+  const remaining = index.filter((e) => e.subjectSlug !== slug);
+
+  const invalidatePaths = new Set([`/${TRANSCRIPTS_PREFIX}${slug}/*`]);
+  await writeIndexAndInvalidate(remaining, invalidatePaths, slug);
+
+  return { deleted: matching.map((e) => e.key) };
+}
+
+async function writeIndexAndInvalidate(index, invalidatePaths, callerReferenceSeed) {
   await s3.send(
     new PutObjectCommand({
       Bucket: WEBSITE_BUCKET,
@@ -173,14 +222,12 @@ async function editNote(key, { subject, text }) {
       new CreateInvalidationCommand({
         DistributionId: CLOUDFRONT_DISTRIBUTION_ID,
         InvalidationBatch: {
-          CallerReference: `${entry.key}-${Date.now()}`,
+          CallerReference: `${callerReferenceSeed}-${Date.now()}`,
           Paths: { Quantity: items.length, Items: items },
         },
       }),
     );
   }
-
-  return { subject: entry.subject, key: entry.key, text: currentBody };
 }
 
 function slugify(subject) {

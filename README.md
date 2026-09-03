@@ -29,16 +29,16 @@ Terraform infrastructure for transcribing photos of handwritten notes into text 
                                                        │ GET/PUT /admin/notes...
                                                        │ (Bearer token)
                                         [Lambda: admin] ◀── transcripts/admin.html
-                                       edits a note's subject and/or text,
-                                       re-files it if the subject changed,
-                                       updates index.json, invalidates
+                                       edits or deletes a note (or a whole
+                                       subject), re-files it if the subject
+                                       changed, updates index.json, invalidates
 ```
 
 - **S3 (raw-images)** — private bucket this project owns; landing zone for phone photos, objects expire after `raw_image_retention_days`.
 - **Lambda (discord-interaction)** — verifies Discord's Ed25519 request signature with `tweetnacl`, acknowledges `/note` immediately with a deferred response, then re-invokes itself asynchronously to download the attachment from Discord's CDN, write it to S3, and edit the original message via Discord's webhook API once done.
 - **Lambda (transcribe)** — calls Amazon Textract's `DetectDocumentText` (which classifies each line `PRINTED` or `HANDWRITING`), joins the `LINE` blocks in reading order. If one of the first few lines reads `Subject: <text>` (write it by hand on the page), that becomes the note's subject and is stripped from the body; otherwise the note falls under `General`. Writes the transcript to `transcripts/<subject-slug>/<timestamp>.txt` and appends an entry to `transcripts/index.json`.
 - **Website bucket + CloudFront** — not managed here. This project reads the bucket name and distribution ID from [`aws-static-site`](../aws-static-site)'s Terraform state via `terraform_remote_state`, so it never hardcodes them. This project deploys two static assets into it directly: `transcripts/index.html`, a client-side renderer over `index.json` grouped by subject and sorted by date; and `transcripts/admin.html`, a password-protected page for editing a note's subject and/or text after the fact.
-- **Lambda (admin)** — a small authenticated API (`GET /admin/notes`, `GET /admin/notes/{key}`, `PUT /admin/notes/{key}`) behind the same API Gateway used for Discord. Every request requires `Authorization: Bearer <admin_token>`, checked with a timing-safe comparison. Editing a note's text overwrites its `.txt` object in place; editing its subject moves the object to the new `transcripts/<subject>/` folder, deletes the old one, and updates the matching entry in `index.json` — then invalidates whatever paths changed. Never calls Textract, so edits cost nothing beyond the S3/CloudFront calls already used elsewhere.
+- **Lambda (admin)** — a small authenticated API (`GET /admin/notes`, `GET /admin/notes/{key}`, `PUT /admin/notes/{key}`, `DELETE /admin/notes/{key}`, `DELETE /admin/subjects/{slug}`) behind the same API Gateway used for Discord. Every request requires `Authorization: Bearer <admin_token>`, checked with a timing-safe comparison. Editing a note's text overwrites its `.txt` object in place; editing its subject moves the object to the new `transcripts/<subject>/` folder, deletes the old one, and updates the matching entry in `index.json`. Deleting a note removes its object and index entry; deleting a subject removes every note filed under it in one call. All of these invalidate whatever paths changed. Never calls Textract, so edits/deletes cost nothing beyond the S3/CloudFront calls already used elsewhere.
 
 ## Prerequisites
 
@@ -72,7 +72,7 @@ Terraform infrastructure for transcribing photos of handwritten notes into text 
 
 ## One-time admin setup
 
-The admin page (`transcripts/admin.html`) lets you edit a note's subject and/or text after the fact. It's protected by a single shared bearer token, not a full auth system — reasonable for a single-user personal project, not something to reuse for anything more sensitive.
+The admin page (`transcripts/admin.html`) lets you edit a note's subject and/or text, or delete a note or an entire subject (and every note in it), after the fact. It's protected by a single shared bearer token, not a full auth system — reasonable for a single-user personal project, not something to reuse for anything more sensitive.
 
 1. Generate a token: `openssl rand -hex 32`.
 2. Set it as `admin_token` (a `.tfvars` file, `-var`, or a CI secret — same pattern as `discord_public_key`). It has no default; `terraform plan`/`apply` will prompt for it if you don't supply one.

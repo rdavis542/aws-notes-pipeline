@@ -8,7 +8,7 @@ resource "aws_apigatewayv2_api" "discord" {
 
   cors_configuration {
     allow_origins = [var.admin_allowed_origin]
-    allow_methods = ["GET", "PUT", "OPTIONS"]
+    allow_methods = ["GET", "PUT", "DELETE", "OPTIONS"]
     allow_headers = ["authorization", "content-type"]
   }
 
@@ -52,6 +52,18 @@ resource "aws_apigatewayv2_route" "admin_get" {
 resource "aws_apigatewayv2_route" "admin_put" {
   api_id    = aws_apigatewayv2_api.discord.id
   route_key = "PUT /admin/notes/{key+}"
+  target    = "integrations/${aws_apigatewayv2_integration.admin.id}"
+}
+
+resource "aws_apigatewayv2_route" "admin_delete_note" {
+  api_id    = aws_apigatewayv2_api.discord.id
+  route_key = "DELETE /admin/notes/{key+}"
+  target    = "integrations/${aws_apigatewayv2_integration.admin.id}"
+}
+
+resource "aws_apigatewayv2_route" "admin_delete_subject" {
+  api_id    = aws_apigatewayv2_api.discord.id
+  route_key = "DELETE /admin/subjects/{slug}"
   target    = "integrations/${aws_apigatewayv2_integration.admin.id}"
 }
 

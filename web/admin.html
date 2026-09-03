@@ -119,17 +119,31 @@
   }
   button:disabled { opacity: 0.5; cursor: default; }
 
-  .list { list-style: none; margin: 0; padding: 0; background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 3px; margin-bottom: 2rem; }
+  .groups { margin: 0 0 2rem; }
+  .group { background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 3px; margin-bottom: 0.9rem; }
+  .group-header {
+    display: flex; align-items: center; gap: 0.75rem;
+    padding: 0.55rem 0.9rem; border-bottom: 1px solid var(--rule);
+  }
+  .group-header .subject { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.75rem; color: var(--accent-ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list { list-style: none; margin: 0; padding: 0; }
   .list li { border-bottom: 1px solid var(--rule); }
   .list li:last-child { border-bottom: none; }
+  .row-wrap { display: flex; align-items: stretch; }
   .row {
     display: flex; align-items: center; gap: 1rem;
     padding: 0.65rem 0.9rem; cursor: pointer; background: none; border: none;
-    width: 100%; text-align: left; color: inherit; font-size: 0.9rem;
+    flex: 1; min-width: 0; text-align: left; color: inherit; font-size: 0.9rem;
   }
   .row:hover, .row.active { background: var(--accent-soft); }
-  .row .subject { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.72rem; color: var(--accent-ink); flex-shrink: 0; }
   .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .icon-btn {
+    background: none; border: none; color: var(--ink-faint);
+    font-size: 0.9rem; line-height: 1; padding: 0 0.9rem; cursor: pointer;
+    font-family: inherit; flex-shrink: 0;
+  }
+  .icon-btn:hover { color: var(--danger); }
 
   .editor { display: none; }
   .editor.open { display: block; }
@@ -137,6 +151,9 @@
   .field label { display: block; font-size: 0.75rem; color: var(--ink-soft); margin-bottom: 0.3rem; }
   .field input { width: 100%; }
   .actions { display: flex; gap: 0.6rem; margin-top: 1rem; }
+  .actions .spacer { flex: 1; }
+  button.danger { background: var(--danger); }
+  button.danger.secondary { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
 </style>
 </head>
 <body>
@@ -155,7 +172,7 @@
 
     <p class="status" id="status"></p>
 
-    <ul class="list" id="list"></ul>
+    <div class="groups" id="groups"></div>
 
     <div class="editor" id="editor">
       <div class="field">
@@ -169,6 +186,8 @@
       <div class="actions">
         <button id="saveBtn">Save</button>
         <button class="secondary" id="cancelBtn">Cancel</button>
+        <span class="spacer"></span>
+        <button class="danger secondary" id="deleteBtn">Delete note</button>
       </div>
     </div>
   </div>
@@ -176,7 +195,7 @@
   <script>
     const API_BASE = "${api_base_url}";
     const statusEl = document.getElementById("status");
-    const listEl = document.getElementById("list");
+    const groupsEl = document.getElementById("groups");
     const editorEl = document.getElementById("editor");
     const subjectInput = document.getElementById("subjectInput");
     const textInput = document.getElementById("textInput");
@@ -193,6 +212,7 @@
 
     document.getElementById("cancelBtn").addEventListener("click", closeEditor);
     document.getElementById("saveBtn").addEventListener("click", save);
+    document.getElementById("deleteBtn").addEventListener("click", deleteCurrentNote);
 
     function setStatus(msg, isError) {
       statusEl.textContent = msg || "";
@@ -222,20 +242,65 @@
     }
 
     function renderList(entries) {
-      listEl.innerHTML = "";
-      entries
-        .slice()
-        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
-        .forEach((entry) => {
-          const li = document.createElement("li");
-          const btn = document.createElement("button");
-          btn.className = "row";
-          btn.innerHTML =
-            '<span class="subject">' + escapeHtml(entry.subject) + '</span>' +
-            '<span class="name">' + escapeHtml(entry.key.split("/").pop()) + '</span>';
-          btn.addEventListener("click", () => openEditor(entry));
-          li.appendChild(btn);
-          listEl.appendChild(li);
+      groupsEl.innerHTML = "";
+
+      const bySubject = new Map();
+      entries.forEach((entry) => {
+        const slug = entry.subjectSlug || "general";
+        if (!bySubject.has(slug)) bySubject.set(slug, { subject: entry.subject, slug, entries: [] });
+        bySubject.get(slug).entries.push(entry);
+      });
+
+      [...bySubject.values()]
+        .sort((a, b) => a.subject.localeCompare(b.subject))
+        .forEach((group) => {
+          const groupEl = document.createElement("div");
+          groupEl.className = "group";
+
+          const header = document.createElement("div");
+          header.className = "group-header";
+          const subjectSpan = document.createElement("span");
+          subjectSpan.className = "subject";
+          subjectSpan.textContent = group.subject;
+          const deleteSubjectBtn = document.createElement("button");
+          deleteSubjectBtn.className = "icon-btn";
+          deleteSubjectBtn.textContent = "Delete subject";
+          deleteSubjectBtn.addEventListener("click", () => deleteSubject(group));
+          header.appendChild(subjectSpan);
+          header.appendChild(deleteSubjectBtn);
+          groupEl.appendChild(header);
+
+          const ul = document.createElement("ul");
+          ul.className = "list";
+          group.entries
+            .slice()
+            .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+            .forEach((entry) => {
+              const li = document.createElement("li");
+              const wrap = document.createElement("div");
+              wrap.className = "row-wrap";
+
+              const btn = document.createElement("button");
+              btn.className = "row";
+              btn.innerHTML = '<span class="name">' + escapeHtml(entry.key.split("/").pop()) + '</span>';
+              btn.addEventListener("click", () => openEditor(entry));
+
+              const del = document.createElement("button");
+              del.className = "icon-btn";
+              del.textContent = "✕";
+              del.title = "Delete note";
+              del.addEventListener("click", (e) => {
+                e.stopPropagation();
+                deleteNote(entry);
+              });
+
+              wrap.appendChild(btn);
+              wrap.appendChild(del);
+              li.appendChild(wrap);
+              ul.appendChild(li);
+            });
+          groupEl.appendChild(ul);
+          groupsEl.appendChild(groupEl);
         });
     }
 
@@ -272,6 +337,38 @@
       } catch (err) {
         setStatus(err.message, true);
       }
+    }
+
+    async function deleteNote(entry) {
+      if (!confirm('Delete "' + entry.key.split("/").pop() + '"? This cannot be undone.')) return;
+      setStatus("Deleting…");
+      try {
+        await api("/admin/notes/" + entry.key, { method: "DELETE" });
+        if (currentKey === entry.key) closeEditor();
+        setStatus("Deleted.");
+        loadList();
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+
+    async function deleteSubject(group) {
+      const count = group.entries.length;
+      if (!confirm('Delete "' + group.subject + '" and all ' + count + (count === 1 ? " note" : " notes") + ' in it? This cannot be undone.')) return;
+      setStatus("Deleting…");
+      try {
+        await api("/admin/subjects/" + encodeURIComponent(group.slug), { method: "DELETE" });
+        if (currentKey && group.entries.some((e) => e.key === currentKey)) closeEditor();
+        setStatus("Deleted.");
+        loadList();
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+
+    function deleteCurrentNote() {
+      if (!currentKey) return;
+      deleteNote({ key: currentKey });
     }
 
     function escapeHtml(str) {
