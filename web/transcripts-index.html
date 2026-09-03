@@ -181,17 +181,31 @@
     flex-shrink: 0;
   }
   .card:hover::before,
-  .card:focus-visible::before {
+  .card:focus-within::before {
     background: var(--accent);
   }
-  .card:hover, .card:focus-visible {
+  .card:hover, .card:focus-within {
     background: var(--accent-soft);
   }
-  .card:focus-visible {
+  .card-btn:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
 
+  .card-btn {
+    cursor: pointer;
+    background: none;
+    border: none;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    font-family: inherit;
+    text-align: left;
+    padding: 0;
+    color: inherit;
+  }
   .card-title {
     flex: 1;
     min-width: 0;
@@ -207,6 +221,33 @@
     color: var(--ink-soft);
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+  .card-raw {
+    flex-shrink: 0;
+    font-size: 0.76rem;
+    color: var(--ink-faint);
+    text-decoration: none;
+    padding: 0.1rem 0.3rem;
+  }
+  .card-raw:hover, .card-raw:focus-visible { color: var(--accent-ink); }
+
+  .note-body {
+    display: none;
+    margin: 0;
+    padding: 0.9rem 1rem 1.1rem;
+    border-top: 1px solid var(--rule);
+    background: var(--paper);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.82rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+  .note-body.open { display: block; }
+  .note-body.loading, .note-body.error {
+    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    font-style: italic;
+    color: var(--ink-soft);
   }
 
   .empty, .error {
@@ -282,16 +323,57 @@
           const d = new Date(note.timestamp);
           const label = isNaN(d) ? note.timestamp : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
           const name = note.key.split("/").pop();
-          return `<li><a class="card" href="${encodeURI(note.key.replace(/^transcripts\//, ""))}" target="_blank" rel="noopener">
-            <span class="card-title">${escapeHtml(name)}</span>
-            <span class="card-time">${label}</span>
-          </a></li>`;
+          const path = encodeURI(note.key.replace(/^transcripts\//, ""));
+          return `<li>
+            <div class="card">
+              <button class="card-btn" type="button" data-path="${escapeHtml(path)}" aria-expanded="false">
+                <span class="card-title">${escapeHtml(name)}</span>
+                <span class="card-time">${label}</span>
+              </button>
+              <a class="card-raw" href="${path}" target="_blank" rel="noopener" title="Open raw file">&#8599;</a>
+            </div>
+            <pre class="note-body"></pre>
+          </li>`;
         }).join("");
         return `<details class="drawer" open>
           <summary class="drawer-label"><span class="chevron"></span><h2>${escapeHtml(subject)}</h2><span class="n">${notes.length}</span></summary>
           <ul class="cards">${items}</ul>
         </details>`;
       }).join("");
+
+      contentEl.querySelectorAll(".card-btn").forEach(btn => {
+        btn.addEventListener("click", () => toggleNote(btn));
+      });
+    }
+
+    async function toggleNote(btn) {
+      const body = btn.closest("li").querySelector(".note-body");
+      const isOpen = body.classList.contains("open");
+      if (isOpen) {
+        body.classList.remove("open");
+        btn.setAttribute("aria-expanded", "false");
+        return;
+      }
+
+      body.classList.add("open");
+      btn.setAttribute("aria-expanded", "true");
+
+      if (body.dataset.loaded) return;
+
+      body.textContent = "Loading…";
+      body.classList.add("loading");
+      try {
+        const res = await fetch(btn.dataset.path, { cache: "no-store" });
+        if (!res.ok) throw new Error("returned " + res.status);
+        body.textContent = await res.text();
+        body.classList.remove("loading");
+        body.dataset.loaded = "true";
+      } catch (err) {
+        body.textContent = "Couldn't load this note.";
+        body.classList.remove("loading");
+        body.classList.add("error");
+        console.error(err);
+      }
     }
 
     function escapeHtml(str) {
