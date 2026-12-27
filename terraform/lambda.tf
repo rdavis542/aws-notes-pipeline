@@ -113,7 +113,7 @@ resource "aws_lambda_function" "admin" {
       WEBSITE_BUCKET             = local.website_bucket_name
       TRANSCRIPTS_PREFIX         = var.transcripts_prefix
       CLOUDFRONT_DISTRIBUTION_ID = local.website_cloudfront_distribution_id
-      ADMIN_TOKEN                = var.admin_token
+      ADMIN_TOKEN_PARAMETER      = aws_ssm_parameter.admin_token.name
       ALLOWED_ORIGIN             = var.admin_allowed_origin
     }
   }
@@ -121,6 +121,9 @@ resource "aws_lambda_function" "admin" {
   tags = {
     Name = "${var.project_name}-admin"
   }
+
+  # The function can't authenticate anyone until its role can read the token.
+  depends_on = [aws_iam_role_policy.admin]
 }
 
 resource "aws_lambda_permission" "apigw_invoke_admin" {

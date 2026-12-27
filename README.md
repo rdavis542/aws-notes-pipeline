@@ -38,12 +38,12 @@ Terraform infrastructure for transcribing photos of handwritten notes into text 
 - **Lambda (discord-interaction)** — verifies Discord's Ed25519 request signature with `tweetnacl`, acknowledges `/note` immediately with a deferred response, then re-invokes itself asynchronously to download the attachment from Discord's CDN, write it to S3, and edit the original message via Discord's webhook API once done.
 - **Lambda (transcribe)** — calls Amazon Textract's `DetectDocumentText` (which classifies each line `PRINTED` or `HANDWRITING`), joins the `LINE` blocks in reading order. If one of the first few lines reads `Subject: <text>` (write it by hand on the page), that becomes the note's subject and is stripped from the body; otherwise the note falls under `General`. Writes the transcript to `transcripts/<subject-slug>/<timestamp>.txt` and appends an entry to `transcripts/index.json`.
 - **Website bucket + CloudFront** — not managed here. This project reads the bucket name and distribution ID from [`aws-static-site`](../aws-static-site)'s Terraform state via `terraform_remote_state`, so it never hardcodes them. This project deploys two static assets into it directly: `transcripts/index.html`, a client-side renderer over `index.json` grouped by subject and sorted by date; and `transcripts/admin.html`, a password-protected page for editing a note's subject and/or text after the fact.
-- **Lambda (admin)** — a small authenticated API (`GET /admin/notes`, `GET /admin/notes/{key}`, `PUT /admin/notes/{key}`, `DELETE /admin/notes/{key}`, `DELETE /admin/subjects/{slug}`) behind the same API Gateway used for Discord. Every request requires `Authorization: Bearer <admin_token>`, checked with a timing-safe comparison. Editing a note's text overwrites its `.txt` object in place; editing its subject moves the object to the new `transcripts/<subject>/` folder, deletes the old one, and updates the matching entry in `index.json`. Deleting a note removes its object and index entry; deleting a subject removes every note filed under it in one call. All of these invalidate whatever paths changed. Never calls Textract, so edits/deletes cost nothing beyond the S3/CloudFront calls already used elsewhere.
+- **Lambda (admin)** — a small authenticated API (`GET /admin/notes`, `GET /admin/notes/{key}`, `PUT /admin/notes/{key}`, `DELETE /admin/notes/{key}`, `DELETE /admin/subjects/{slug}`) behind the same API Gateway used for Discord. Every request requires `Authorization: Bearer <admin_token>`, checked with a timing-safe comparison against the token in SSM Parameter Store (`/notes-pipeline/admin-token`, encrypted). Editing a note's text overwrites its `.txt` object in place; editing its subject moves the object to the new `transcripts/<subject>/` folder, deletes the old one, and updates the matching entry in `index.json`. Deleting a note removes its object and index entry; deleting a subject removes every note filed under it in one call. All of these invalidate whatever paths changed. Never calls Textract, so edits/deletes cost nothing beyond the S3/CloudFront calls already used elsewhere.
 
 ## Prerequisites
 
-- [Terraform](https://www.terraform.io/downloads) >= 1.0
-- Node.js 20.x and npm (to install Lambda dependencies before packaging)
+- [Terraform](https://www.terraform.io/downloads) >= 1.11
+- Node.js 24.x and npm (to install Lambda dependencies before packaging)
 - AWS CLI configured with appropriate credentials
 - A [Discord Application](https://discord.com/developers/applications) (free) with its Public Key
 - `aws-static-site` already applied — this project reads its state outputs
@@ -100,10 +100,11 @@ terraform apply -var="discord_public_key=<your-discord-public-key>" -var="admin_
 | `project_name` | Name prefix used for resource naming | `string` | `notes-pipeline` |
 | `discord_public_key` | Discord Application's Public Key, for signature verification | `string` | *required* |
 | `admin_token` | Bearer token required by the admin (edit) API | `string` | *required* |
+| `admin_token_version` | Increase by one whenever `admin_token` changes, so Terraform updates the stored value | `number` | `1` |
 | `admin_allowed_origin` | Origin allowed to call the admin API (CORS) | `string` | `https://rdconsult.ing` |
 | `raw_image_retention_days` | Days to retain raw photos before S3 expires them | `number` | `30` |
 | `transcripts_prefix` | Key prefix in the website bucket for transcript files | `string` | `transcripts/` |
-| `lambda_runtime` | Node.js runtime for all Lambdas | `string` | `nodejs20.x` |
+| `lambda_runtime` | Node.js runtime for all Lambdas | `string` | `nodejs24.x` |
 | `website_state_bucket` | S3 bucket holding `aws-static-site`'s Terraform state | `string` | `tf-state-replication-source-350726165848` |
 | `website_state_key` | State file key for `aws-static-site` | `string` | `terraform-aws-static-site.tfstate` |
 | `website_state_region` | Region of the `aws-static-site` state backend | `string` | `us-east-2` |
@@ -125,7 +126,7 @@ terraform apply -var="discord_public_key=<your-discord-public-key>" -var="admin_
 - **`index.json` is read-modify-write, not transactional**: fine at personal-note volume (one upload in flight at a time); would need a real datastore (DynamoDB) if this ever saw concurrent writers.
 - **Subject detection is a simple regex over Textract's first 3 lines**: reliable for a deliberately-written `Subject: ...` header, not a general classifier.
 - **Textract handwriting accuracy**: works best on clear printed handwriting; cursive is noticeably less reliable. Worth testing against real note pages before relying on it.
-- **Admin auth is a single shared bearer token**, not per-user auth or short-lived sessions. Fine for one person; rotate `admin_token` (re-apply with a new value) if it ever leaks.
+- **Admin auth is a single shared bearer token**, not per-user auth or short-lived sessions. Fine for one person; rotate it if it ever leaks: set a new `admin_token`, increase `admin_token_version` by one, and apply. It takes effect within about a minute.
 
 ## CI/CD
 
@@ -136,3 +137,5 @@ GitHub Actions workflows are provided:
 - **tfsec.yml** — Security scanning with tfsec
 
 `discord_public_key` has a default so CI doesn't need it, but `admin_token` is sensitive and intentionally has no default — set it as the `ADMIN_TOKEN` repository secret. `secrets: inherit` forwards it to the shared `aws-github-workflows` workflow, which sets `TF_VAR_admin_token` directly.
+
+The shared workflow uploads the Terraform plan as a build artifact, which anyone signed in to GitHub can download from a public repository. `admin_token` is therefore an ephemeral variable stored through a write-only argument, so it never appears in plan or state files. Handle any new secret the same way.
