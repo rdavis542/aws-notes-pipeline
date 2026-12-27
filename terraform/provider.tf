@@ -1,22 +1,23 @@
 terraform {
-  required_version = ">= 1.0"
+  required_version = ">= 1.11.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 5.0"
+      version = "~> 6.75"
     }
     archive = {
       source  = "hashicorp/archive"
-      version = "~> 2.4"
+      version = "~> 2.8"
     }
   }
 
   backend "s3" {
-    bucket  = "tf-state-replication-source-350726165848"
-    key     = "terraform-aws-notes-pipeline.tfstate"
-    region  = "us-east-2"
-    encrypt = true
+    bucket       = "tf-state-replication-source-350726165848"
+    key          = "terraform-aws-notes-pipeline.tfstate"
+    region       = "us-east-2"
+    encrypt      = true
+    use_lockfile = true
   }
 }
 

@@ -1,14 +1,18 @@
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-cloudfront';
+import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm';
 import { timingSafeEqual } from 'node:crypto';
 
 const s3 = new S3Client({});
 const cloudfront = new CloudFrontClient({});
+const ssm = new SSMClient({});
 
 const WEBSITE_BUCKET = process.env.WEBSITE_BUCKET;
 const TRANSCRIPTS_PREFIX = process.env.TRANSCRIPTS_PREFIX || 'transcripts/';
 const CLOUDFRONT_DISTRIBUTION_ID = process.env.CLOUDFRONT_DISTRIBUTION_ID;
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN;
+const ADMIN_TOKEN_PARAMETER = process.env.ADMIN_TOKEN_PARAMETER;
+// Re-read the token this often so a rotated one takes effect on warm instances.
+const TOKEN_CACHE_MS = 60_000;
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://rdconsult.ing';
 const INDEX_KEY = `${TRANSCRIPTS_PREFIX}index.json`;
 
@@ -24,11 +28,11 @@ export const handler = async (event) => {
     return response(204, '');
   }
 
-  if (!isAuthorized(event)) {
-    return response(401, { error: 'Unauthorized' });
-  }
-
   try {
+    if (!(await isAuthorized(event))) {
+      return response(401, { error: 'Unauthorized' });
+    }
+
     const key = event.pathParameters?.key ? decodeURIComponent(event.pathParameters.key) : null;
     const slug = event.pathParameters?.slug ? decodeURIComponent(event.pathParameters.slug) : null;
 
@@ -58,13 +62,30 @@ export const handler = async (event) => {
   }
 };
 
-function isAuthorized(event) {
+let cachedToken;
+let cachedTokenExpiry = 0;
+
+async function getAdminToken() {
+  if (Date.now() >= cachedTokenExpiry) {
+    const { Parameter } = await ssm.send(
+      new GetParameterCommand({ Name: ADMIN_TOKEN_PARAMETER, WithDecryption: true }),
+    );
+    cachedToken = Parameter.Value;
+    cachedTokenExpiry = Date.now() + TOKEN_CACHE_MS;
+  }
+  return cachedToken;
+}
+
+async function isAuthorized(event) {
   const header = event.headers?.authorization || event.headers?.Authorization || '';
   const match = header.match(/^Bearer (.+)$/);
-  if (!match || !ADMIN_TOKEN) return false;
+  if (!match) return false;
+
+  const adminToken = await getAdminToken();
+  if (!adminToken) return false;
 
   const provided = Buffer.from(match[1]);
-  const expected = Buffer.from(ADMIN_TOKEN);
+  const expected = Buffer.from(adminToken);
   // timingSafeEqual throws on length mismatch, so bail out first rather than
   // letting a length difference leak timing information anyway.
   if (provided.length !== expected.length) return false;

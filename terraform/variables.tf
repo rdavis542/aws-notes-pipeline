@@ -35,9 +35,9 @@ variable "transcripts_prefix" {
 }
 
 variable "lambda_runtime" {
-  description = "Node.js runtime used by both Lambda functions"
+  description = "Node.js runtime used by all Lambda functions"
   type        = string
-  default     = "nodejs20.x"
+  default     = "nodejs24.x"
 }
 
 variable "website_state_bucket" {
@@ -59,9 +59,16 @@ variable "website_state_region" {
 }
 
 variable "admin_token" {
-  description = "Bearer token required by the admin API (list/edit notes). A secret you generate once, e.g. `openssl rand -hex 32` — anyone with it can edit any note, so it has no default and must be supplied via a .tfvars file or CI secret."
+  description = "Bearer token required by the admin API (list/edit notes). A secret you generate once, e.g. `openssl rand -hex 32` — anyone with it can edit any note, so it has no default and must be supplied via a .tfvars file or CI secret. Ephemeral, so Terraform never writes it to state or plan files."
   type        = string
   sensitive   = true
+  ephemeral   = true
+}
+
+variable "admin_token_version" {
+  description = "Increase by one whenever admin_token changes. Terraform can't see changes to a write-only value, so this is what triggers the update."
+  type        = number
+  default     = 1
 }
 
 variable "admin_allowed_origin" {

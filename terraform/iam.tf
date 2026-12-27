@@ -121,6 +121,12 @@ resource "aws_iam_role_policy_attachment" "admin_logs" {
 
 data "aws_iam_policy_document" "admin" {
   statement {
+    sid       = "ReadAdminToken"
+    actions   = ["ssm:GetParameter"]
+    resources = [aws_ssm_parameter.admin_token.arn]
+  }
+
+  statement {
     sid       = "ReadWriteDeleteTranscripts"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = [local.website_transcripts_arn]
