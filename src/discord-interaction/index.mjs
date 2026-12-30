@@ -9,6 +9,10 @@ const RAW_IMAGES_BUCKET = process.env.RAW_IMAGES_BUCKET;
 const DISCORD_PUBLIC_KEY = process.env.DISCORD_PUBLIC_KEY;
 const DISCORD_APPLICATION_ID = process.env.DISCORD_APPLICATION_ID;
 const FUNCTION_NAME = process.env.AWS_LAMBDA_FUNCTION_NAME;
+// Discord's signature only proves a request came from Discord, not who sent it.
+// Anyone can install a public app, so /note is limited to these user IDs. An
+// empty list refuses everyone.
+const ALLOWED_USER_IDS = (process.env.ALLOWED_DISCORD_USER_IDS || '').split(',').filter(Boolean);
 
 const INTERACTION_TYPE_PING = 1;
 const INTERACTION_TYPE_APPLICATION_COMMAND = 2;
@@ -49,6 +53,17 @@ export const handler = async (event) => {
   }
 
   if (interaction.type === INTERACTION_TYPE_APPLICATION_COMMAND && interaction.data?.name === 'note') {
+    // Discord sends `member` in servers and `user` in direct messages.
+    const userId = interaction.member?.user?.id ?? interaction.user?.id;
+    if (!ALLOWED_USER_IDS.includes(userId)) {
+      return jsonResponse({
+        type: RESPONSE_TYPE_CHANNEL_MESSAGE,
+        data: {
+          content: `You're not allowed to use this command. Your Discord user ID is ${userId}.`,
+          flags: MESSAGE_FLAG_EPHEMERAL,
+        },
+      });
+    }
     return handleNoteCommand(interaction);
   }
 
