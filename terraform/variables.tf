@@ -22,6 +22,17 @@ variable "discord_application_id" {
   default     = "1538725606743736330"
 }
 
+variable "discord_allowed_user_ids" {
+  description = "Discord user IDs allowed to run /note. Use the numeric ID, not the username, which can change hands. Not a secret. An empty list refuses everyone."
+  type        = list(string)
+  default     = ["804179468556959755"]
+
+  validation {
+    condition     = alltrue([for id in var.discord_allowed_user_ids : can(regex("^[0-9]{17,20}$", id))])
+    error_message = "Each entry must be a numeric Discord user ID (17 to 20 digits), not a username."
+  }
+}
+
 variable "raw_image_retention_days" {
   description = "Number of days to retain raw uploaded photos before S3 expires them"
   type        = number

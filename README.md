@@ -70,6 +70,9 @@ Terraform infrastructure for transcribing photos of handwritten notes into text 
 
 5. After `terraform apply` (below), set the Application's **Interactions Endpoint URL** to the `interactions_endpoint_url` output. Discord sends a `PING` immediately to verify it — the Lambda must be deployed first.
 
+6. Add your numeric Discord user ID to `discord_allowed_user_ids`. To find it, turn on *Settings > Advanced > Developer Mode* in Discord, then right-click your name and choose *Copy User ID*. Running `/note` before you're on the list also replies with your ID.
+7. Turn off **Public Bot** in the Developer Portal, so nobody else can install the app.
+
 ## One-time admin setup
 
 The admin page (`transcripts/admin.html`) lets you edit a note's subject and/or text, or delete a note or an entire subject (and every note in it), after the fact. It's protected by a single shared bearer token, not a full auth system — reasonable for a single-user personal project, not something to reuse for anything more sensitive.
@@ -99,6 +102,7 @@ terraform apply -var="discord_public_key=<your-discord-public-key>" -var="admin_
 | `region` | AWS region | `string` | `us-east-1` |
 | `project_name` | Name prefix used for resource naming | `string` | `notes-pipeline` |
 | `discord_public_key` | Discord Application's Public Key, for signature verification | `string` | *required* |
+| `discord_allowed_user_ids` | Numeric Discord user IDs allowed to run `/note`; an empty list refuses everyone | `list(string)` | the owner's ID |
 | `admin_token` | Bearer token required by the admin (edit) API | `string` | *required* |
 | `admin_token_version` | Increase by one whenever `admin_token` changes, so Terraform updates the stored value | `number` | `1` |
 | `admin_allowed_origin` | Origin allowed to call the admin API (CORS) | `string` | `https://rdconsult.ing` |
@@ -127,6 +131,13 @@ terraform apply -var="discord_public_key=<your-discord-public-key>" -var="admin_
 - **Subject detection is a simple regex over Textract's first 3 lines**: reliable for a deliberately-written `Subject: ...` header, not a general classifier.
 - **Textract handwriting accuracy**: works best on clear printed handwriting; cursive is noticeably less reliable. Worth testing against real note pages before relying on it.
 - **Admin auth is a single shared bearer token**, not per-user auth or short-lived sessions. Fine for one person; rotate it if it ever leaks: set a new `admin_token`, increase `admin_token_version` by one, and apply. It takes effect within about a minute.
+
+## Tests
+
+```bash
+(cd src/discord-interaction && npm ci --omit=dev --ignore-scripts)
+node --test tests/*.test.mjs
+```
 
 ## CI/CD
 

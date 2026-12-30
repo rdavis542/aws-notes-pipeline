@@ -71,4 +71,10 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.discord.id
   name        = "$default"
   auto_deploy = true
+
+  # Far above personal use. Caps what a flood of requests can cost.
+  default_route_settings {
+    throttling_rate_limit  = 10 # requests per second
+    throttling_burst_limit = 20
+  }
 }
