@@ -28,6 +28,9 @@ resource "aws_lambda_function" "discord_interaction" {
     }
   }
 
+  # Otherwise Lambda could create the log group first
+  depends_on = [aws_cloudwatch_log_group.lambda]
+
   tags = {
     Name = "${var.project_name}-discord-interaction"
   }
@@ -66,6 +69,9 @@ resource "aws_lambda_function" "transcribe" {
       CLOUDFRONT_DISTRIBUTION_ID = local.website_cloudfront_distribution_id
     }
   }
+
+  # Otherwise Lambda could create the log group first
+  depends_on = [aws_cloudwatch_log_group.lambda]
 
   tags = {
     Name = "${var.project_name}-transcribe"
@@ -124,7 +130,8 @@ resource "aws_lambda_function" "admin" {
   }
 
   # The function can't authenticate anyone until its role can read the token.
-  depends_on = [aws_iam_role_policy.admin]
+  # Without the log groups first, Lambda could create its own
+  depends_on = [aws_iam_role_policy.admin, aws_cloudwatch_log_group.lambda]
 }
 
 resource "aws_lambda_permission" "apigw_invoke_admin" {

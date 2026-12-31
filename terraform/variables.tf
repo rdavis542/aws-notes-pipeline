@@ -39,6 +39,12 @@ variable "raw_image_retention_days" {
   default     = 30
 }
 
+variable "log_retention_days" {
+  description = "Days to keep the Lambda functions' logs"
+  type        = number
+  default     = 90
+}
+
 variable "transcripts_prefix" {
   description = "Key prefix in the website bucket where transcript .txt files are written"
   type        = string

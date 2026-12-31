@@ -107,6 +107,7 @@ terraform apply -var="discord_public_key=<your-discord-public-key>" -var="admin_
 | `admin_token_version` | Increase by one whenever `admin_token` changes, so Terraform updates the stored value | `number` | `1` |
 | `admin_allowed_origin` | Origin allowed to call the admin API (CORS) | `string` | `https://rdconsult.ing` |
 | `raw_image_retention_days` | Days to retain raw photos before S3 expires them | `number` | `30` |
+| `log_retention_days` | Days to keep the Lambda functions' logs | `number` | `90` |
 | `transcripts_prefix` | Key prefix in the website bucket for transcript files | `string` | `transcripts/` |
 | `lambda_runtime` | Node.js runtime for all Lambdas | `string` | `nodejs24.x` |
 | `website_state_bucket` | S3 bucket holding `aws-static-site`'s Terraform state | `string` | `tf-state-replication-source-350726165848` |
